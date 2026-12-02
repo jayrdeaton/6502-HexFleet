@@ -6,10 +6,11 @@
 ;   Easy CPU in the battle that's worth 5 times as much. The best five are kept.
 ;
 ;   The table lives in the cart's save sector, the top 4 KB of bank $0E, as a
-;   log of 64-byte records. Each save goes in the next free record, so a power
+;   log of 128-byte records. Each save goes in the next free record, so a power
 ;   cut while saving only loses that save, and the sector is erased once every
-;   64 saves rather than every time. Loading takes the last record that checks
-;   out. A record: "HF", a version, 5 entries of 8 bytes, a checksum.
+;   32 saves rather than every time. Loading takes the last record that checks
+;   out. A record: "HF", a version, 5 entries of 8 bytes, the number the modem
+;   calls (31 characters and an end), a checksum.
 ;
 ;   While the flash chip is erasing or programming, every read of it returns
 ;   status, the fixed bank included. So the writing routine is copied to RAM and
@@ -24,12 +25,15 @@ UNLOCK1_BANK  = $02
 UNLOCK1       = $D555              ; flash $5555
 UNLOCK2_BANK  = $01
 UNLOCK2       = $CAAA              ; flash $2AAA
-SLOT_COUNT    = 64
-SAVE_VERSION  = 1
+SLOT_COUNT    = 32
+SAVE_VERSION  = 2
 NUM_SCORES    = 5
 ENTRY_SIZE    = 8
 ENTRIES       = SAVE_BUF + 3
-SUM_AT        = 3 + NUM_SCORES * ENTRY_SIZE
+NUM_AT        = 3 + NUM_SCORES * ENTRY_SIZE
+NUM_SIZE      = 32                 ; the number to call, ended by a 0
+DIAL_NUM      = SAVE_BUF + NUM_AT
+SUM_AT        = NUM_AT + NUM_SIZE
 SAVE_SIZE     = SUM_AT + 1
 
 ; An entry's bytes
@@ -59,18 +63,12 @@ PowHi:
 
 ; SlotAddr - SV_PTR = where record A lives in the window.
 SlotAddr:
+  lsr a
   pha
-  and #3
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
+  lda #0
+  ror a                            ; an odd record starts halfway into its page
   sta SV_PTR
   pla
-  lsr a
-  lsr a
   clc
   adc #>SAVE_ADDR
   sta SV_PTR+1

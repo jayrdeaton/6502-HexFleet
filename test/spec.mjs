@@ -228,7 +228,7 @@ const tests = {
     await boot()
     eq('a blank cart has an empty table', [await table(), await slot()], [[0, 0, 0, 0, 0], 0]); await shot('sc-title0')
     await win({})
-    eq('a win asks for initials', [(await S()).state, (await mem(0xc44, 2)), (await mem(0xbf))[0]], [5, [1475 & 255, 1475 >> 8], 0]); await shot('sc-name')
+    eq('a win asks for initials', [(await S()).state, (await mem(0xc50, 2)), (await mem(0xbf))[0]], [5, [1475 & 255, 1475 >> 8], 0]); await shot('sc-name')
     await dir(16); await dir(128); await dir(32); await shot('sc-name2'); await dir(64)
     await fire(); await fire(); await fire(); await run(300000)
     eq('saved at the top', [await entry(0), (await S()).state, await slot()], [[1475, 'BZA', 0, 0, 1], 4, 1]); await shot('sc-saved')
@@ -243,7 +243,7 @@ const tests = {
     await win({ lose: true }); eq('losing records nothing', [(await S()).state, await table(), await slot()], [4, before, s0]); await menu()
     await battle(0, 1, [3, ROW], [7, ROW]); await poke(A.hp + 1, 0); await hold(); await hold(); await play(); await run(300000)
     eq('a two-player win records nothing', [(await S()).state, await table()], [4, before]); await boot()
-    await poke(0x46, 64); await win({ turn: 2 }); await name(); eq('a full log starts again', [await slot(), (await table())[1]], [1, 1450]); await menu()
+    await poke(0x46, 32); await win({ turn: 2 }); await name(); eq('a full log starts again', [await slot(), (await table())[1]], [1, 1450]); await menu()
     await boot(); eq('and reloads after the erase', [await slot(), await table()], [1, [1475, 1450, 1120, 1000, 295]])
     const kept = await table()
     await win({ turn: 3 }); await dir(16); await fire(); await fire(); await stick(1)
@@ -344,7 +344,7 @@ const tests = {
     await setup([0, 0, 0, 0], 1); await fire(); await run(300000); await poke(A.c, 2, 5, 0, 9); await poke(A.r, ROW, ROW, 14, 14); await plan({ first: 1, to: [2, ROW], aim: [4, ROW] }); await hold(); await hold(); await hold(); await play(); eq('a torpedo hits a teammate', (await hp())[1], 75)
     // Scores
     await setup([0, 1, 1, 1]); await fire(); await run(200000); await waitPhase(); for (const i of [1, 2, 3]) { await poke(A.weapon + i, 0); await poke(A.spec + i, 0) } await poke(A.hp, 125, 0, 0, 0); await cursor(0, 0); await fire(); await cursor(0, 2); await fire(); await fire(); for (let i = 0; i < 100 && ![4, 5].includes(await state()); i++) await run(100000); await run(300000)
-    eq('beating three Normal CPUs scores 2475', [await state(), await mem(0xc44, 2)], [5, [2475 & 255, 2475 >> 8]]); await shot('s-record')
+    eq('beating three Normal CPUs scores 2475', [await state(), await mem(0xc50, 2)], [5, [2475 & 255, 2475 >> 8]]); await shot('s-record')
   },
   async mate() {
     // You hold still; does the CPU on your team ever line a shot up through you?

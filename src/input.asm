@@ -86,6 +86,9 @@ ReadInput:
   lda #REPEAT_NEXT
   sta REPEAT_T
 @keys:
+  lda STATE
+  cmp #ST_EDIT
+  beq @done                        ; typing a number: the keys are the text
   jsr BufferSize                   ; straight from the buffer: Chrin would echo
   cmp #0                           ; the key onto the Kernal's text screen
   beq @done

@@ -75,7 +75,7 @@ Dispatch:
 
 StateTable:
   .word TitleFrame, HandoffFrame, PlanFrame, ReadyFrame, OverFrame, NameFrame
-  .word LinkFrame, LinkWaitFrame
+  .word LinkFrame, LinkWaitFrame, DialFrame, EditFrame
 
 ; --- Small helpers ---
 
@@ -443,13 +443,15 @@ HideMarkers:
 ; ====================================================================
 ;   A list to walk with up and down, and left and right to change what's picked:
 ;   the kind of battle, then for each seat who flies it and which ship, then the
-;   music. Fire starts.
+;   music. Fire starts. Linked, you pick only your own ship, and calling through a
+;   modem the number to call as well, on the third seat's row.
 
 IT_MODE       = 0
+IT_NUMBER     = 5                  ; calling out: the number, in the third seat's place
 IT_MUSIC      = 9
 
 ModeNames:
-  .word TxtAllFight, TxtTeams, TxtLink
+  .word TxtAllFight, TxtTeams, TxtLink, TxtDial
 WhoNames:
   .byte "PLRCPUEZYOFFYOULNK"
 ShortNames:
@@ -478,7 +480,7 @@ InitSeats:
 SetMode:
   lda MODE
   cmp #M_LINK
-  bne @seats
+  bcc @seats
   lda #2                           ; linked: yours and the other machine's
   sta N_SHIPS
   ldx #1
@@ -541,8 +543,12 @@ ItemOk:
   sta T0
   ldx MODE
   cpx #M_LINK
-  bne @notLink
+  bcc @notLink
   cmp #2                           ; linked, you only pick your own ship
+  beq @yes
+  cpx #M_DIAL                      ; and the number to call
+  bne @no
+  cmp #IT_NUMBER
   beq @yes
   bra @no
 @notLink:
@@ -590,9 +596,9 @@ ChangeItem:
   clc
   adc T1
   bpl @modeLow
-  lda #M_LINK
+  lda #M_DIAL
 @modeLow:
-  cmp #M_LINK + 1
+  cmp #M_DIAL + 1
   bcc @mode
   lda #0
 @mode:
@@ -613,8 +619,13 @@ ChangeItem:
   rts
 @notMode:
   cmp #IT_MUSIC
-  bne @seat
+  bne @number
   jmp ToggleMusic
+@number:
+  ldx MODE
+  cpx #M_DIAL
+  bne @seat
+  jmp EnterEdit                    ; the only other thing to change there
 @seat:
   dec a
   lsr a
@@ -782,6 +793,14 @@ DrawMode:
 
 ; DrawSeatRow - seat MN_I: its number or team, who flies it, its ship.
 DrawSeatRow:
+  lda MODE
+  cmp #M_DIAL
+  bne @seatRow
+  lda MN_I
+  cmp #2
+  bcc @seatRow
+  jmp DrawNumberRow                ; calling out: the number instead of seats 3 and 4
+@seatRow:
   ldx MN_I
   lda #INK_GRAY
   ldy SEAT_SHIP,x
@@ -813,7 +832,7 @@ DrawSeatRow:
   ldx MN_I
   lda MODE
   cmp #M_LINK
-  bne @who
+  bcc @who
   ldy #12                          ; YOU
   cpx #0
   beq @name
@@ -849,7 +868,7 @@ DrawSeatRow:
   bmi @show                        ; no ship in a seat that's off
   lda MODE
   cmp #M_LINK
-  bne @ship
+  bcc @ship
   cpx #1
   beq @show                        ; the other machine picks that one
 @ship:
@@ -920,6 +939,11 @@ TitleFrame:
   jmp StartBattle
 @link:
   jsr SndCommit
+  lda MODE
+  cmp #M_DIAL
+  bne @cable
+  jmp EnterDial
+@cable:
   jmp EnterLink
 @up:
   lda #$FF

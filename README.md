@@ -4,8 +4,8 @@ HexFleet
 HexFleet for the [AC6502 ACE](https://github.com/acwright/6502-ACE): the hex
 fleet battle from the HexFleet app, as a cartridge for up to four ships: people and CPUs
 in any mix on one machine, all against all or in two teams, or two machines linked over
-their serial ports. Everyone plans in secret, then every ship moves and
-fires at once.
+their serial ports, by cable or by modem over the internet. Everyone plans in secret,
+then every ship moves and fires at once.
 
 It runs on an ACE with a [6502-PICOVDP](https://github.com/acwright/6502-PICOVDP)
 on BIOS 2.x, as a 128 KB Flash Cart.
@@ -32,8 +32,8 @@ Either joystick, or the keyboard:
 On the title screen, up and down move through the list and left and right change what's
 picked:
 
-- **Battle:** Free 4 All, Teams (seats 1 and 2 against 3 and 4) or Link. Switching to
-  Teams turns any empty seats into CPUs.
+- **Battle:** Free 4 All, Teams (seats 1 and 2 against 3 and 4), Link (a cable) or Dial
+  (a modem). Switching to Teams turns any empty seats into CPUs.
 - **Each of the four seats:** who flies it (PLR a person, CPU, EZY an easy CPU, or OFF) and
   its ship. It starts as you against three CPUs. Set seats to OFF for a smaller battle.
 - **Music:** on or off.
@@ -76,8 +76,8 @@ A win scores 100, plus your hull left as a percentage, plus 5 for every turn und
 plus 100 for each enemy ship past the first. If no CPU in the battle was on Easy, that's
 multiplied by 5, so the best possible score is 2475. Only battles with one person score.
 
-In the emulator the table is kept in `HexFleet.sav` beside the cartridge. A rebuilt
-cartridge won't load a save from an older build.
+In the emulator the table, and the number the modem calls, are kept in `HexFleet.sav`
+beside the cartridge. A rebuilt cartridge won't load a save from an older build.
 
 ## Playing over a cable
 
@@ -90,12 +90,86 @@ they stop and say so. While waiting, B or X goes back to the menu.
 
 Both machines need the same build of the cartridge. Linked battles don't score.
 
+## Playing over the internet
+
+Set the top line to Dial and the cart calls the HexFleet line through a modem on the
+serial port, the way a computer called a BBS. Any Hayes modem that dials a host and port
+with `ATDT host:port` will do: a WiFi modem, or [tcpser](https://github.com/FozzTexx/tcpser)
+on a computer. The cart wakes it with `ATE0V1` and dials `ATDT` and the number.
+
+The number is on the line under your ship. Move down to NUMBER and press right, then
+type it on the keyboard: Backspace rubs out, Enter keeps it and Escape puts it back. It's
+saved on the Flash Cart with the high scores. Left empty it's the HexFleet line,
+`HEXFLEET.INFINITETOKEN.COM:6502`.
+
+Fire dials. The line pairs callers two at a time, in the order they call: the first
+waits (CONNECTED, WAITING FOR OTHER CART) until someone else calls, then the battle
+starts as it does over a cable. While a game is on, the next caller hears LINE BUSY:
+wait your turn and call again. While waiting, B or X hangs up and goes back to the
+menu, and so does fire once the battle's over.
+
+If the call doesn't go through, the cart says why: NO MODEM (nothing answered), NO ANSWER,
+LINE BUSY, NO DIALTONE or DIAL ERROR (the modem didn't take the number). NO CARRIER means
+the call dropped. A modem still online from an earlier call is brought back with the
+escape (`+++`) and hung up before dialling. Hanging up drops DTR, then sends `+++` and
+`ATH` for a modem that doesn't watch DTR. The modem can be in Telnet mode or plain TCP:
+the line works out which.
+
+### In the emulator
+
+The emulator has no modem of its own yet, but its desktop app can join the machine's
+serial port to one on your computer. `tools/modem.mjs` is a Hayes modem in software that
+dials out over the internet. Join the two with a virtual null-modem cable from
+[socat](http://www.dest-unreach.org/socat/) (`brew install socat`), then start the modem
+and the emulator, each in its own terminal:
+
+```sh
+socat -d -d pty,raw,echo=0,link=/tmp/ace pty,raw,echo=0,link=/tmp/modem
+```
+
+```sh
+node tools/modem.mjs /tmp/modem
+```
+
+```sh
+6502 run --vdp picovdp --cart HexFleet.crt --serial /tmp/ace
+```
+
+The modem takes `--plain` for plain TCP instead of Telnet, and `--book NUMBER=host:port`
+for a phone book, so a cart can dial a number instead of an address.
+
+## The HexFleet line
+
+`server/server.mjs` is the Telnet server the carts call. It needs only Node (18 or newer):
+
+```sh
+node server/server.mjs
+```
+
+| Setting | Default | |
+| --- | --- | --- |
+| `PORT` | 6502 | The port it answers on |
+| `HOST` | every interface | |
+| `LINES` | 1 | Games at once. Past that, a caller hears BUSY and is hung up on |
+| `QUIET` | | 1 for no log |
+
+A caller joins the queue once it shows it's a HexFleet cart by sending the link's
+first message. Anyone who calls with a Telnet client is told what the line is for and
+hung up on after 30 seconds, so they can't hold up a game. A cart with nobody to play
+for 15 minutes is hung up on, and so is a game with nothing sent either way for 10.
+
+It needs a host that takes plain TCP connections on its port, such as a small VPS or
+Fly.io: a web host like Vercel can't run it. The carts call
+`HEXFLEET.INFINITETOKEN.COM:6502` to begin with, so that name needs to point at wherever
+it runs.
+
 ## What's here so far
 
 Up to four ships, people and Normal or Easy CPUs, all against all or in teams, or two
 people on linked machines, with the four factions' hulls,
 torpedoes and specials, moves, lasers, hits by contact, the end of the battle, a saved
-high score table and two-machine play over the serial port.
+high score table, two-machine play over the serial port, and calling the HexFleet line
+through a modem.
 
 Each CPU plans from the board as the turn began and never sees an enemy's plan, mines or
 cloaked ship (only where it was last seen). They think a slice at a time while you
@@ -119,7 +193,7 @@ as in the app.
 
 Everything that touches the hardware is in `src/vdp.asm`, `src/input.asm`,
 `src/sound.asm` (with the interrupt handler), the flash routines in `src/scores.asm` and the serial routines in
-`src/link.asm`, so another machine can replace those.
+`src/link.asm` and `src/modem.asm`, so another machine can replace those.
 
 ## Testing
 
@@ -130,7 +204,11 @@ make test     # builds, then plays the cart headless in the emulator
 `test/spec.mjs` plays the rules, the CPUs and the high score table through the real
 cart, and cuts the power partway through a save at a dozen points; `test/link.mjs`
 joins two emulators by a script that carries the serial bytes between them, dropping
-and damaging some on the way. Both need the [AC6502 emulator](https://github.com/acwright/6502-EMULATOR)
+and damaging some on the way. `test/server.mjs` calls the HexFleet line with plain
+sockets, and `test/dial.mjs` gives each emulator a software modem (`tools/modem.mjs`)
+and has the carts call a line running in the test: a call and a turn, the busy line,
+hanging up either way, a modem left online, no modem, no answer, typing the number, and
+a whole battle through a plain TCP modem. The emulator tests need the [AC6502 emulator](https://github.com/acwright/6502-EMULATOR)
 3.0 or newer: set `EMULATOR` to its command line, or build a checkout at
 `~/Developer/.tooling/6502-EMULATOR` with `npm run build:cli`. Single tests run by
 name, e.g. `node test/spec.mjs torpedo cloak`. Screenshots land in `test/out`.

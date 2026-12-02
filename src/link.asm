@@ -15,6 +15,9 @@
 ;   A machine plays the turn once it has the other's plan and knows its own got
 ;   through. Received bytes go into a ring from the interrupt (SysIrq, in
 ;   sound.asm), so nothing is lost while a turn is playing.
+;
+;   Through a modem it's the same game once the call is up (modem.asm): the
+;   HexFleet line pairs two callers, and the frames pass through it unchanged.
 ; =============================================================================
 
 .segment "CART"
@@ -43,6 +46,8 @@ LINK_RESEND   = 20                 ; frames between tries
 POLL_BYTES    = 40                 ; bytes handled a frame at most
 BAD_SYNC      = 1                  ; LINK_BAD
 BAD_VERSION   = 2
+BAD_CARRIER   = 3                  ; the call dropped
+BAD_BUSY      = 4                  ; the HexFleet line is full
 
 TxtLink:       .asciiz "LINK"
 TxtLinked:     .asciiz " LINKED"
@@ -57,10 +62,13 @@ TxtOrders:     .asciiz "YOUR ORDERS"
 TxtOtherReady: .asciiz "OTHER READY"
 TxtYouLose:    .asciiz "YOU LOSE"
 
-; IsLink - Z set in a linked game.
+; IsLink - Z set in a linked game, on a cable or through a modem.
 IsLink:
   lda MODE
   cmp #M_LINK
+  bcc @done                        ; below it: Z is clear
+  lda #0
+@done:
   rts
 
 ; --- Starting and stopping ---
@@ -71,6 +79,8 @@ LinkOn:
   stz RX_TAIL
   jsr InitSC
   cli
+  stz DIAL_ON
+  stz DIAL_CALL
   stz PARSE_N
   stz LINK_UP
   stz LINK_BAD
@@ -91,6 +101,11 @@ LinkOn:
 LinkOff:
   lda LINK_ON
   beq @done
+  lda DIAL_CALL
+  beq @off
+  jsr HangUp
+@off:
+  stz DIAL_ON
   stz LINK_ON
   jsr SerialQuiet
   lda TITLE_F
@@ -116,6 +131,14 @@ EnterLink:
   jmp LinkFail
 @card:
   jsr LinkOn
+  ldx #<TxtLinking
+  ldy #>TxtLinking
+  ; falls through
+
+; LinkLooking - looking for the other machine, under the heading X (low), Y (high).
+LinkLooking:
+  phx
+  phy
   jsr NewNonce
   lda #ST_LINK
   sta STATE
@@ -124,9 +147,9 @@ EnterLink:
   jsr ClearMessages
   lda #INK_WHITE
   sta TXT_INK
+  ply
+  plx
   lda #ROW_MSG1
-  ldx #<TxtLinking
-  ldy #>TxtLinking
   jsr Print
   lda #INK_GRAY
   sta TXT_INK
@@ -174,15 +197,15 @@ LinkFail:
 
 LinkBroken:
   lda LINK_BAD
-  cmp #BAD_VERSION
-  beq @version
-  ldx #<TxtOutOfSync
-  ldy #>TxtOutOfSync
+  asl a
+  tay
+  ldx BadTexts-2,y
+  lda BadTexts-1,y
+  tay
   jmp LinkFail
-@version:
-  ldx #<TxtWrongCart
-  ldy #>TxtWrongCart
-  jmp LinkFail
+
+BadTexts:
+  .word TxtOutOfSync, TxtWrongCart, TxtNoCarrier, TxtLineBusy
 
 ; --- Each frame ---
 
@@ -478,6 +501,12 @@ LinkPoll:
   beq @done
   lda RX_BUF,x
   inc RX_TAIL
+  ldx DIAL_ON
+  beq @frames
+  pha
+  jsr DialByte                     ; the modem's own words come in the same way
+  pla
+@frames:
   ldx PARSE_N
   bne @inFrame
   cmp #FRAME_SYNC

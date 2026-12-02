@@ -98,7 +98,8 @@ CANVAS_B      = 14         ; a second canvas sub-palette, for ship 4
 BAND_SUB      = 5          ; any text sub-palette: its value 3 is the dark
 M_ALL         = 0          ; MODE: everyone for themselves
 M_TEAMS       = 1
-M_LINK        = 2
+M_LINK        = 2          ; two machines on a cable; from here on all are linked
+M_DIAL        = 3          ; two machines calling the HexFleet line through modems
 KIND_PERSON   = 0          ; who flies a seat
 KIND_CPU      = 1
 KIND_EASY     = 2
@@ -127,6 +128,8 @@ ST_OVER       = 4
 ST_NAME       = 5
 ST_LINK       = 6          ; looking for the other machine
 ST_WAIT       = 7          ; orders in, waiting for the other machine
+ST_DIAL       = 8          ; the modem is calling
+ST_EDIT       = 9          ; typing the number to call
 OPP_LINK      = 3          ; OPP: a person on another machine
 
 PH_MOVE       = 0
@@ -499,9 +502,9 @@ SPR_A         = $0AC0
 
 ; --- The high scores ---
 SAVE_CODE     = $0B00      ; the flash routine runs here
-SAVE_BUF      = $0C00      ; the table, as a save record
-NAME_BUF      = $0C40      ; 3 letters
-NEW_SCORE     = $0C44      ; 2 bytes
+SAVE_BUF      = $0C00      ; the table and the number to call, as a save record
+NAME_BUF      = $0C4C      ; 3 letters
+NEW_SCORE     = $0C50      ; 2 bytes
 
 ; --- The serial link ---
 RX_BUF        = $0D00      ; 256 bytes, filled by the interrupt
@@ -530,6 +533,20 @@ CK_A          = $0E1D      ; a frame's check
 CK_B          = $0E1E
 FRAME         = $0E20      ; 11 bytes coming in
 TX_FRAME      = $0E30      ; 11 bytes going out
+
+; --- Calling out through a modem (modem.asm) ---
+DIAL_ON       = $0E40      ; this link goes through a modem
+DIAL_STEP     = $0E41      ; how far the call has got (DS_*)
+DIAL_T        = $0E42      ; 2 bytes: frames this step has left
+DIAL_HEARD    = $0E44      ; the modem's last answer (RC_*), 0 for none
+DIAL_CALL     = $0E45      ; a call is placed or up: hang up on leaving
+DIAL_TRY      = $0E46      ; the modem has been asked twice
+DLINE_N       = $0E47      ; characters in DLINE, $FF for a line that isn't text
+NUM_ROW       = $0E48      ; DrawNumber: the row being drawn
+NUM_I         = $0E49      ; and the character it's up to
+NUM_END       = $0E4A      ; and the row after its last
+DLINE         = $0E50      ; 16 bytes: a line of text from the modem
+NUM_OLD       = $0E60      ; 32 bytes: the number as it was before typing
 
 ; --- The sound driver (sound.asm) ---
 GPIO_INT_T2   = %00100000  ; the VIA's timer 2 interrupt

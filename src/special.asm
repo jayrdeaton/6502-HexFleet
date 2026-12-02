@@ -216,6 +216,14 @@ DrawChoice:
 
 ; DrawTip - the title screen: the picked seat's ship and what its special does.
 DrawTip:
+  lda MODE
+  cmp #M_DIAL
+  bne @tip
+  lda SEL
+  cmp #IT_NUMBER
+  bne @tip
+  jmp DrawNumberTip                ; the number to call, in full
+@tip:
   lda SEL
   beq @none
   cmp #IT_MUSIC

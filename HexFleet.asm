@@ -22,6 +22,7 @@
 .include "src/special.asm"
 .include "src/scores.asm"
 .include "src/link.asm"
+.include "src/modem.asm"
 .include "src/sound.asm"
 
 .segment "FIXED"
@@ -65,6 +66,7 @@ CartReset:
   jsr SoundInit
   jsr VideoInit
   jsr LoadScores
+  jsr DefaultNumber                ; a new cart calls the HexFleet line
   jsr EnterTitle
   jmp MainLoop
 
