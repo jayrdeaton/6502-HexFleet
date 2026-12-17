@@ -1,19 +1,23 @@
 // The HexFleet line: a small Telnet server that HexFleet carts call through their
 // modems. Callers are paired in the order they call, two to a game, and their bytes
 // passed between them, so the carts play as if on a cable. While every line is in
-// use the next caller hears BUSY and is hung up on, as a phone line would be.
+// use the next cart hears BUSY and is hung up on, as a phone line would be.
 //
 //   node server/server.mjs
 //   PORT (6502), HOST (all interfaces), LINES (1: games at once),
-//   QUIET=1 for no log
+//   UNKNOWN (8: callers at once not yet known to be carts), QUIET=1 for no log
 //
 // A caller joins the queue once it's shown it's a HexFleet cart, by sending the
 // link's HELLO frame (src/link.asm); one that hasn't in 30 seconds is told what the
 // line is for and hung up on, so a person trying it with a Telnet client learns
-// what it is and doesn't hold up a game. A modem in Telnet mode answers the
-// negotiation the line opens with, and gets its $FF bytes doubled; one that
-// connects plainly (raw TCP) doesn't, and its bytes pass as they are. Which it is
-// is settled in the first two seconds, before any game starts.
+// what it is. Only carts take a line's places, so a caller like that, or something
+// on the internet trying every port, never holds up a game: past UNKNOWN of them
+// at once the next caller hears BUSY instead. Addresses are never logged.
+//
+// A modem in Telnet mode answers the negotiation the line opens with, and gets its
+// $FF bytes doubled; one that connects plainly (raw TCP) doesn't, and its bytes
+// pass as they are. Which it is is settled in the first two seconds, before any
+// game starts.
 import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { Telnet, IAC, WILL, WONT, DO, DONT, BINARY, SGA } from './telnet.mjs'
@@ -32,9 +36,10 @@ export const frameOk = f => {
 // mode sends before the cart's own bytes
 const isReply = (buf, i) => buf[i] === IAC && buf[i + 1] >= WILL && buf[i + 1] <= DONT && (buf[i + 2] === BINARY || buf[i + 2] === SGA)
 
-export function startServer({ port = 6502, host, lines = 1, log = console.log, settleMs = SETTLE_MS, helloMs = 30000, waitMs = 15 * 60000, idleMs = 10 * 60000 } = {}) {
+export function startServer({ port = 6502, host, lines = 1, unknown = 8, log = console.log, settleMs = SETTLE_MS, helloMs = 30000, waitMs = 15 * 60000, idleMs = 10 * 60000 } = {}) {
   const callers = new Set()
   let next = 1
+  const carts = () => [...callers].filter(c => c.cart).length
 
   const pair = () => {
     const ready = [...callers].filter(c => c.cart && !c.partner && !c.closed)
@@ -48,14 +53,15 @@ export function startServer({ port = 6502, host, lines = 1, log = console.log, s
 
   const server = net.createServer(socket => {
     socket.setNoDelay(true)
-    if (callers.size >= lines * 2) {
-      log(`busy: ${socket.remoteAddress}`)
+    const full = carts() >= lines * 2
+    if (full || callers.size - carts() >= unknown) {
+      log(`a caller heard BUSY (${full ? 'every line in use' : unknown + ' callers not yet carts'})`)
       socket.end('\r\nBUSY\r\n')
       return
     }
     const c = { id: next++, socket, cart: false, partner: null, closed: false, raw: null, held: [], scan: [] }
     callers.add(c)
-    log(`#${c.id} called from ${socket.remoteAddress} (${callers.size} on the line)`)
+    log(`#${c.id} called (${callers.size} on the line)`)
     c.telnet = new Telnet(bytes => socket.write(bytes), { offer: true })
     c.text = line => socket.write(`\r\n${line}\r\n`)
     c.send = bytes => socket.write(c.raw ? bytes : c.telnet.encode(bytes))
@@ -106,6 +112,7 @@ export function startServer({ port = 6502, host, lines = 1, log = console.log, s
           c.cart = true
           clearTimeout(c.helloTimer)
           log(`#${c.id} is a HexFleet cart${c.raw ? ' (plain TCP)' : ''}`)
+          if (carts() > lines * 2) return c.hangUp('BUSY')   // every line filled while it called
           pair()
           return
         }
@@ -144,6 +151,6 @@ export function startServer({ port = 6502, host, lines = 1, log = console.log, s
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env
-  const line = await startServer({ port: Number(env.PORT ?? 6502), host: env.HOST, lines: Number(env.LINES ?? 1), log: env.QUIET ? () => {} : (...a) => console.log(new Date().toISOString(), ...a) })
+  const line = await startServer({ port: Number(env.PORT ?? 6502), host: env.HOST, lines: Number(env.LINES ?? 1), unknown: Number(env.UNKNOWN ?? 8), log: env.QUIET ? () => {} : (...a) => console.log(new Date().toISOString(), ...a) })
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await line.close(); process.exit(0) })
 }

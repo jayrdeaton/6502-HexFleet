@@ -51,12 +51,46 @@ const tests = {
   },
   async busy() {
     const line = await startServer({ port: 0, log: quiet, settleMs: 200 })
-    const a = await call(line.port), b = await call(line.port), c = await call(line.port)
-    await wait(200)
+    const a = await call(line.port), b = await call(line.port)
+    await wait(300)
+    a.send(hello(1)); b.send(hello(2)); await wait(200)
+    const c = await call(line.port); await wait(200)
     eq('a third caller hears BUSY and is hung up on', [c.text().includes('BUSY'), c.closed, a.closed, b.closed], [true, true, false, false])
     a.socket.end(); await wait(200)
     const d = await call(line.port); await wait(200)
     eq('once a place is free the next one gets in', [d.text().includes('WAITING'), d.closed], [true, false])
+    await line.close()
+  },
+  async strangers() {
+    const line = await startServer({ port: 0, log: quiet, settleMs: 200 })
+    const a = await call(line.port), s = await call(line.port), b = await call(line.port)
+    await wait(300)
+    s.send(Buffer.from('hello?\r\n')); a.send(hello(1)); b.send(hello(2)); await wait(200)
+    eq('a caller that isn\'t a cart takes no place: the carts either side of it are linked', [a.text().includes('LINKED'), b.text().includes('LINKED'), s.text().includes('LINKED'), s.closed], [true, true, false, false])
+    const c = await call(line.port); await wait(200)
+    eq('and the next caller hears BUSY while they play', [c.text().includes('BUSY'), c.closed], [true, true])
+    await line.close()
+  },
+  async late() {
+    const line = await startServer({ port: 0, log: quiet, settleMs: 200 })
+    const a = await call(line.port), b = await call(line.port), c = await call(line.port)
+    await wait(300)
+    a.send(hello(1)); b.send(hello(2)); await wait(200)
+    c.send(hello(3)); await wait(200)
+    eq('a cart that shows itself once the line is full hears BUSY', [c.text().includes('BUSY'), c.closed, a.closed, b.closed], [true, true, false, false])
+    a.got = Buffer.alloc(0); b.send([1, 2, 3]); await wait(200)
+    eq('and the game goes on', [...a.got], [1, 2, 3])
+    await line.close()
+  },
+  async unknown() {
+    const line = await startServer({ port: 0, log: quiet, settleMs: 200, unknown: 2 })
+    const s1 = await call(line.port), s2 = await call(line.port), s3 = await call(line.port)
+    await wait(200)
+    eq('past UNKNOWN callers not yet carts the next hears BUSY', [s1.closed, s2.closed, s3.text().includes('BUSY'), s3.closed], [false, false, true, true])
+    s1.socket.end(); await wait(200)
+    const a = await call(line.port); await wait(300)
+    a.send(hello(1)); await wait(200)
+    eq('once one goes a cart gets in', [a.closed, line.callers.size], [false, 2])
     await line.close()
   },
   async lines() {
@@ -64,9 +98,9 @@ const tests = {
     const cs = []
     for (let i = 0; i < 5; i++) cs.push(await call(line.port))
     await wait(300)
-    for (let i = 0; i < 4; i++) cs[i].send(hello(100 + i))
+    for (let i = 0; i < 5; i++) cs[i].send(hello(100 + i))
     await wait(200)
-    eq('two lines: four callers in two games, the fifth busy', [cs.slice(0, 4).map(c => c.text().includes('LINKED')), cs[4].text().includes('BUSY')], [[true, true, true, true], true])
+    eq('two lines: four carts in two games, the fifth busy', [cs.slice(0, 4).map(c => c.text().includes('LINKED')), cs[4].text().includes('BUSY'), cs[4].closed], [[true, true, true, true], true, true])
     cs[0].got = Buffer.alloc(0); cs[1].got = Buffer.alloc(0); cs[2].got = Buffer.alloc(0)
     cs[0].send([1, 2, 3]); await wait(200)
     eq('the first two callers play each other', [[...cs[1].got], cs[2].got.length], [[1, 2, 3], 0])

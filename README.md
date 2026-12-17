@@ -81,8 +81,9 @@ beside the cartridge. A rebuilt cartridge won't load a save from an older build.
 
 ## Playing over a cable
 
-Join two ACEs' serial ports with a null-modem cable (each machine's transmit to the
-other's receive, and ground to ground). Each player sets the top line to Link, picks a ship
+Join two ACEs' serial ports with a female-to-female DB-9 null-modem cable (each machine's
+transmit to the other's receive, and ground to ground): the ACE's port is a male DB-9 wired
+like a PC's, so a straight cable won't do. Each player sets the top line to Link, picks a ship
 and presses fire; the battle starts when both have. Each player plans on their own
 screen and sees only their own mines and cloak. The machines send each other the plans,
 so they stay in step. Damaged bytes are sent again, and if the machines ever disagree
@@ -150,18 +151,22 @@ node server/server.mjs
 | --- | --- | --- |
 | `PORT` | 6502 | The port it answers on |
 | `HOST` | every interface | |
-| `LINES` | 1 | Games at once. Past that, a caller hears BUSY and is hung up on |
+| `LINES` | 1 | Games at once. Past that, a cart hears BUSY and is hung up on |
+| `UNKNOWN` | 8 | Callers at once not yet known to be carts. Past that, the next hears BUSY |
 | `QUIET` | | 1 for no log |
 
 A caller joins the queue once it shows it's a HexFleet cart by sending the link's
 first message. Anyone who calls with a Telnet client is told what the line is for and
-hung up on after 30 seconds, so they can't hold up a game. A cart with nobody to play
-for 15 minutes is hung up on, and so is a game with nothing sent either way for 10.
+hung up on after 30 seconds. Only carts take a line's places, so a caller like that, or
+something on the internet trying every port, can't hold up a game. A cart with nobody to
+play for 15 minutes is hung up on, and so is a game with nothing sent either way for 10.
+The log never has a caller's address in it.
 
-It needs a host that takes plain TCP connections on its port, such as a small VPS or
-Fly.io: a web host like Vercel can't run it. The carts call
-`HEXFLEET.INFINITETOKEN.COM:6502` to begin with, so that name needs to point at wherever
-it runs.
+It needs a host that takes plain TCP connections on its port: a web host like Vercel
+can't run it. The one the carts call to begin with, `HEXFLEET.INFINITETOKEN.COM:6502`,
+runs beside the Tastic games' server, on the machine behind `play.infinitetoken.com`.
+That server carries a copy of `server/`, and its tests check the copy against this one,
+so a change here is copied there and goes live with the server's next release.
 
 ## What's here so far
 
@@ -212,6 +217,40 @@ a whole battle through a plain TCP modem. The emulator tests need the [AC6502 em
 3.0 or newer: set `EMULATOR` to its command line, or build a checkout at
 `~/Developer/.tooling/6502-EMULATOR` with `npm run build:cli`. Single tests run by
 name, e.g. `node test/spec.mjs torpedo cloak`. Screenshots land in `test/out`.
+
+### On real ACEs
+
+Link play has only run in the emulator so far (December 2026). To try it on hardware:
+
+1. Flash the same `HexFleet.crt` to a 128 KB Flash Cart for each machine.
+2. Check each board's serial jumpers: `CTS EN` (J2) and `DCD EN` (J4) on pins 1 and 2,
+   ground, as the boards are built. Taken from the cable instead, a cable that doesn't
+   drive those lines stops the port sending or receiving. A Rev 1.0 board needs the video
+   card's `/INT` diode fitted, or serial input is dead: if the keyboard works on the title
+   screen, it's there.
+3. Join the two with a female-to-female DB-9 null-modem cable. Only transmit, receive and
+   ground are used.
+4. On both, set the top line to Link, pick a ship and press fire. Each says WAITING FOR
+   OTHER CART until the other has too.
+5. Then check that:
+   - a few turns play out the same on both screens
+   - a cloak and a mine are seen only by the player who used them
+   - pulling the cable out mid-turn holds the turn, and it plays once the cable is back
+   - B or X while waiting goes back to the menu
+   - OUT OF SYNC and OTHER BUILD never show
+
+With only one board, the emulator can be the other machine, through a USB serial adapter
+(use its own name under `/dev`) and the same null-modem cable:
+
+```sh
+6502 run --vdp picovdp --cart HexFleet.crt --serial /dev/tty.usbserial-1420 --baud 19200
+```
+
+For Dial, a modem made for a PC's serial port plugs straight into the ACE, with no
+null-modem cable. Run the line on a computer on the same network
+(`node server/server.mjs`) and type that computer's address and `:6502` as the number.
+The other cart can be a second board with its own modem, or the emulator with
+`tools/modem.mjs` ([In the emulator](#in-the-emulator)).
 
 ## License
 
