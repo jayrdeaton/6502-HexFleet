@@ -168,6 +168,13 @@ runs beside the Tastic games' server, on the machine behind `play.infinitetoken.
 That server carries a copy of `server/`, and its tests check the copy against this one,
 so a change here is copied there and goes live with the server's next release.
 
+## The label
+
+`label/` is the cartridge's label on the AC6502 label template, 3 x 1½ in: the HexFleet app's own ships over a nebula, the
+title screen's wordmark, and the symbols for what the cart needs (VDP, a joystick or a keyboard, and a SID and the serial port
+if they're fitted). `label/label.png` is the file to print. `make label` builds it again from the app's art; `label/README.md`
+has the rest.
+
 ## What's here so far
 
 Up to four ships, people and Normal or Easy CPUs, all against all or in teams, or two

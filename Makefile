@@ -1,7 +1,7 @@
 TARGET = HexFleet
 CONFIG = 6502-128K
 
-.PHONY: all build assets run test clean
+.PHONY: all build assets label run test clean
 
 all: build
 
@@ -14,6 +14,10 @@ $(TARGET).crt: $(TARGET).asm $(CONFIG).cfg 6502-VDP.inc $(wildcard src/*)
 assets:
 	node tools/build-assets.mjs
 	node tools/build-sound.mjs
+
+# The cartridge label (needs ../HexFleet, Google Chrome and ffmpeg)
+label:
+	node tools/build-label.mjs
 
 run: build
 	6502 run --vdp picovdp --cart $(TARGET).crt
